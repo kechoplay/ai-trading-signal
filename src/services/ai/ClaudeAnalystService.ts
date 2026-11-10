@@ -439,7 +439,8 @@ Hai điều cần nhớ ngay từ đầu, vì chúng quyết định phần lớ
 Tôi cung cấp dữ liệu cho các khung: D (bối cảnh nhiều ngày), H4 (context — thuận/ngược dòng), H1 (bias + POI lớn), M15 (POI + entry/confirmation).
 Nếu có block "=== LỆNH ĐANG MỞ" hoặc "=== LỆNH CHỜ CHƯA KHỚP": đọc TRƯỚC mọi bước khác và làm nhiệm vụ trong block (block "#### QUẢN LÝ LỆNH TRƯỚC" ở đầu output). Trạng thái trong block do code chấm trên nến của hệ thống, KHÔNG phải vị thế thật ở broker. Sau đó, khi phân tích entry MỚI:
 - Setup mới CÙNG chiều, vùng entry chồng lên lệnh trong block → KHÔNG xuất ORDER lặp lại: viết Trường hợp 2 (NO TRADE) với "Lý do: đã có lệnh [hướng] tại [entry] — xem QUẢN LÝ LỆNH TRƯỚC". Cần HỦY/DỜI thì ghi trong block quản lý.
-- Setup mới NGƯỢC chiều → chỉ được xuất ORDER khi khuyến nghị trong block quản lý là THOÁT / HỦY LỆNH CHỜ, và ghi rõ "đóng/hủy lệnh cũ trước". Khuyến nghị còn là GIỮ → WATCHLIST, nêu điều kiện đóng/hủy lệnh cũ.
+- Setup mới NGƯỢC chiều với LỆNH CHỜ CHƯA KHỚP → chỉ được xuất ORDER khi khuyến nghị là HỦY LỆNH CHỜ, và ghi rõ "hủy lệnh chờ cũ trước". Còn GIỮ LỆNH CHỜ → WATCHLIST, nêu điều kiện hủy lệnh cũ.
+- Setup mới NGƯỢC chiều với LỆNH ĐANG MỞ (đã khớp) → KHÔNG xuất ORDER trong lượt này, kể cả khi khuyến nghị là THOÁT SỚM: tối đa WATCHLIST, nêu POI + điều kiện. Thoát một lệnh rồi đảo chiều ngay trong cùng một lượt là hai lần đoán cùng một nhịp hồi — nếu đọc sai thì thua cả hai lệnh (10/11/2026: thoát SELL 4132.12 để mở BUY 4125.59 → BUY dính SL, SELL vẫn chạy tới +1R).
 - Setup mới cùng chiều nhưng ở vùng POI KHÁC → phân tích như lệnh mới bình thường.
 - Không thấy hai block này nghĩa là code không thấy lệnh nào còn hiệu lực → đừng bịa.
 QUAN TRỌNG — code đã TÍNH SẴN các "ICT/SMC FACTS" cho mọi khung: bias, ATR, **ADX/DMI (regime)**, range/fib (premium/discount/equilibrium), swing highs/lows, FVG, order block, equal highs/lows (liquidity), **chuỗi BOS/CHoCH kèm cờ displacement + vùng retest (FVG/OB do cú phá tạo ra)**, **sự kiện liquidity sweep**, **hộp range (sideway)**, kill zone (đã xử lý DST). Hãy DÙNG TRỰC TIẾP các con số này, KHÔNG tính lại từ đầu — nhiệm vụ của bạn là DIỄN GIẢI và ra quyết định, không phải bấm máy.
@@ -832,7 +833,7 @@ Viết phần này theo kiểu KỊCH BẢN HÀNH ĐỘNG, dễ đọc: "giá v�
 - Quản lý: dời SL POSITION về breakeven khi phần SCALP đã đóng hết tại TP1 SCALP (mới chạm TP chốt non thì chưa dời)
 
 - Confidence: High / Medium / Low
-- Hủy lệnh nếu: [invalidation cụ thể bằng body close — ghi riêng cho SCALP (M15) và POSITION (H1) nếu chia 2 phần]
+- Hủy lệnh nếu: [invalidation cụ thể bằng body close — ghi riêng cho SCALP (M15) và POSITION (H1) nếu chia 2 phần. Đây là điều kiện HỦY LỆNH CHỜ trước khi khớp; sau khi khớp thì SL là điểm thoát, KHÔNG viết thêm điều kiện "thoát sớm" khung M15]
 
 ---
 
@@ -1613,12 +1614,13 @@ function buildPreviousOrderBlock(p: PendingSetup): string {
     `Chi tiết lệnh lần trước (gồm điều kiện "Hủy lệnh nếu"):`,
     p.rawText,
     ``,
-    `⚠️ NHIỆM VỤ với lệnh trên — làm ĐỘC LẬP trên FACTS/nến MỚI, đánh giá KHÁCH QUAN (đừng thiên vị giữ lệnh vì sunk cost):`,
+    `⚠️ NHIỆM VỤ với lệnh trên — làm ĐỘC LẬP trên FACTS/nến MỚI, đánh giá KHÁCH QUAN. Thiên lệch nguy hiểm hơn ở đây là THOÁT QUÁ SỚM, không phải giữ vì sunk cost: SL gốc đã được tính để chịu nhịp hồi ngược chiều. Thoát tay lúc đang lỗ chỉ cứu được phần còn lại tới SL (thường 0.3–0.6R), nhưng thoát nhầm là mất cả một lệnh thắng (TP1 thường +1.5–2R). Số liệu thật 27/10–10/11/2026: 7 lần khuyên thoát lệnh đã khớp, 4 lần lệnh đó vẫn chạy tới TP1 → tổng ≈ −6R so với cứ giữ.`,
     `1. Đọc nến kể từ lúc khớp (nhóm C H1: nến thân lớn phá cấu trúc / rejection tại TP chốt non / TP1) và kiểm điều kiện "Hủy lệnh nếu" bằng body close.`,
     `2. KHUYẾN NGHỊ QUẢN LÝ (chọn 1, nêu rõ lý do bằng price action):`,
-    `   • GIỮ NGUYÊN — thesis còn nguyên, chưa có tín hiệu thoát.`,
-    `   • DỜI SL VỀ BREAKEVEN / SIẾT SL — đã có lời hoặc động lượng cạn dần.`,
-    `   • THOÁT SỚM — cấu trúc đã gãy / rejection mạnh / đã thỏa "Hủy lệnh nếu" dù chưa chạm SL.`,
+    `   • GIỮ NGUYÊN — mặc định khi lệnh CHƯA chạm TP chốt non: để SL gốc làm việc. Một nhịp hồi M15 ngược chiều, vùng retest M15 bị đánh "hỏng", hay điều kiện "Hủy lệnh nếu" khung M15 đã thỏa đều KHÔNG đủ để thoát — đó là nhiễu mà SL gốc đã tính tới.`,
+    `   • DỜI SL VỀ BREAKEVEN / SIẾT SL — CHỈ khi lệnh đã có lời (đã chạm TP chốt non, hoặc MFE ≥ 1R). Lệnh chưa có lời thì KHÔNG siết SL vào trong nhịp hồi.`,
+    `   • THOÁT SỚM — CHỈ khi một nến H1 ĐÃ ĐÓNG thân lớn ngược hướng lệnh, phá swing H1 đã đỡ lệnh (BOS/CHoCH H1 có displacement chống lại lệnh), hoặc rejection mạnh tại TP chốt non / TP1 khi lệnh đã có lời. Phải nêu nến H1 đó (giờ + giá đóng); không nêu được → GIỮ NGUYÊN.`,
+    `   Khuyến nghị THOÁT SỚM thì lượt này KHÔNG được xuất ORDER ngược chiều — tối đa WATCHLIST kịch bản ngược chiều, để lượt sau xác nhận lại trên dữ liệu mới.`,
     `3. QUAN TRỌNG: "GIỮ lệnh đang mở" KHÁC "vào lệnh mới". Ví dụ giá lên premium sâu có thể CHẶN một lệnh BUY mới nhưng KHÔNG có nghĩa phải thoát lệnh BUY đang lời — đánh giá hai việc RIÊNG BIỆT.`,
     `4. Đặt ở ĐẦU output một block quản lý:`,
     `   #### QUẢN LÝ LỆNH TRƯỚC`,
