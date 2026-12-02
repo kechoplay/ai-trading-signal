@@ -745,10 +745,11 @@ function tvSymbol(symbol) {
 const CUSTOM_STUDIES = [
   { id: 'PUB;0dcc3d6a3c2f4a9d90537d795d3c096e' }, // SonicR - Proxima The Moon
   // Vùng Hỗ Trợ / Kháng Cự Đa Khung v9 (MTF S/R v9, script riêng). `inputs` theo thứ tự khai báo input
-  // trong script, tính cả bool/màu (in_0 = on0 …): in_36 = "Hiện bảng mức gần giá nhất" → tắt bảng.
+  // trong script, tính cả bool/màu (in_0 = on0 …): in_36 = "Hiện bảng mức gần giá nhất" → tắt bảng;
+  // in_15 = bật khung 5 (W) → tắt, vì vùng W xa giá làm thang giá giãn, nến bị ép dẹt.
   // Thêm/bớt input trong script là lệch chỉ số → phải đếm lại. `overrides` (vd ẩn đầu vào trên dòng
   // trạng thái) widget bỏ qua — muốn ẩn thì đặt display = display.none trong input của script.
-  { id: 'PUB;89ad12c8d5b947aaa65a07a9cb3db121', inputs: { in_36: false } },
+  { id: 'PUB;89ad12c8d5b947aaa65a07a9cb3db121', inputs: { in_36: false, in_15: false } },
 ];
 
 function loadChart(symbol) {

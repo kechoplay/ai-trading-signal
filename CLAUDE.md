@@ -807,9 +807,10 @@ không vẽ được dữ liệu của hệ thống lên chart, không nạp đ�
 script protected) — danh sách ở `CUSTOM_STUDIES`, hiện có SonicR (`PUB;0dcc3d6a…`, có sẵn dải 34 / dải 89 / EMA 200)
 và script riêng "Vùng Hỗ Trợ / Kháng Cự Đa Khung v9" (`PUB;89ad12c8…`, publish Private + Protected, trang
 `tradingview.com/script/HZAC8O0d-…`). Sửa script trên TradingView rồi "Update" bản publish thì widget tự lấy bản
-mới (mã PUB giữ nguyên). Vùng W/D xa giá làm thang giá tự co giãn → nến bị ép dẹt (tắt W: `in_15: false`, đã thử).
+mới (mã PUB giữ nguyên). Vùng W xa giá làm thang giá tự co giãn → nến bị ép dẹt (H1: thang 3.000–6.000), nên
+đang tắt khung W (`in_15: false`, thang còn ~3.200–4.300).
 Tham số script đặt được qua `inputs: { in_N }` — N = thứ tự khai báo input, tính cả bool/màu; đang tắt bảng
-(`in_36`). `overrides` (vd `paneProperties.legendProperties.showStudyArguments`) widget BỎ QUA (đã thử) — ẩn
+(`in_36`) và khung W (`in_15`). `overrides` (vd `paneProperties.legendProperties.showStudyArguments`) widget BỎ QUA (đã thử) — ẩn
 đầu vào trên dòng trạng thái phải sửa script (`display = display.none` trong `input.*`).
 Mã PUB không nằm trên URL trang script: trên tradingview.com gỡ hết script khỏi chart, DevTools → Network lọc `PUB`,
 thêm script → request `pine-facade/translate/PUB%3B<id>/…` (`%3B` = `;`) — chart còn script khác thì dễ lấy nhầm mã.
