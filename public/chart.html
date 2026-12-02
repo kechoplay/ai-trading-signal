@@ -735,24 +735,20 @@ function tvSymbol(symbol) {
   return `OANDA:${base}${quote}`;
 }
 
-// EMA 34 / 89 / 200, bật sẵn trên chart.
-// Widget embed công khai BỎ QUA màu theo từng study (`override`) lẫn `studies_overrides`, nên
-// 3 study "Moving Average Exponential" ra cùng một màu. Dùng 1 study "MA Ribbon" (STD;MA%Ribbon):
-// mỗi đường 4 input liên tiếp in_{4n}..in_{4n+3} = bật, loại MA, nguồn, độ dài (4 đường, n = 0..3).
-// Màu KHÔNG phải input — màu là màu mặc định của Ribbon (vàng → cam đậm). Bản cũ tưởng 5 input/đường
-// (có màu) nên chỉ đường 1 nhận cấu hình, legend ra "EMA 34 SMA 50 SMA 100 SMA 200" và không vẽ đường nào.
-// Đường 4 tắt nhưng legend vẫn in loại + độ dài của nó → đặt EMA 200 để legend không hiện "SMA".
-function ribbonLine(n, show, type, source, length) {
-  const i = n * 4;
-  return { ['in_' + i]: show, ['in_' + (i + 1)]: type, ['in_' + (i + 2)]: source, ['in_' + (i + 3)]: length };
-}
-const EMA_STUDIES = [
-  { id: 'STD;MA%Ribbon', inputs: {
-    ...ribbonLine(0, true, 'EMA', 'close', 34),
-    ...ribbonLine(1, true, 'EMA', 'close', 89),
-    ...ribbonLine(2, true, 'EMA', 'close', 200),
-    ...ribbonLine(3, false, 'EMA', 'close', 200),
-  } },
+// EMA 34 / 89 / 200 lấy từ SonicR (có sẵn dải 34, dải 89, EMA 200). Trước 02/12/2026 dùng study
+// STD;MA%Ribbon (widget bỏ qua màu theo study nên không dùng 3 study EMA riêng) — bỏ vì vẽ trùng SonicR.
+
+// Script Pine đã publish trên TradingView (thêm 02/12/2026). Widget nhúng chạy ẩn danh nên chỉ nạp
+// được script đã publish (mã PUB;…), không nạp được bản lưu trong Pine Editor (USER;…). Đã thử: widget
+// nạp được PUB; (kể cả script protected). Lấy mã: trên tradingview.com gỡ hết script khỏi chart,
+// DevTools → Network lọc "PUB", thêm script → request pine-facade/translate/PUB%3B<id>/… (%3B = ';').
+const CUSTOM_STUDIES = [
+  { id: 'PUB;0dcc3d6a3c2f4a9d90537d795d3c096e' }, // SonicR - Proxima The Moon
+  // Vùng Hỗ Trợ / Kháng Cự Đa Khung v9 (MTF S/R v9, script riêng). `inputs` theo thứ tự khai báo input
+  // trong script, tính cả bool/màu (in_0 = on0 …): in_36 = "Hiện bảng mức gần giá nhất" → tắt bảng.
+  // Thêm/bớt input trong script là lệch chỉ số → phải đếm lại. `overrides` (vd ẩn đầu vào trên dòng
+  // trạng thái) widget bỏ qua — muốn ẩn thì đặt display = display.none trong input của script.
+  { id: 'PUB;89ad12c8d5b947aaa65a07a9cb3db121', inputs: { in_36: false } },
 ];
 
 function loadChart(symbol) {
@@ -773,7 +769,7 @@ function loadChart(symbol) {
     allow_symbol_change: true,
     withdateranges: true,
     hide_side_toolbar: false,
-    studies: EMA_STUDIES,
+    studies: CUSTOM_STUDIES,
     // Không có tham số `favorites` ở đây: tv.js KHÔNG chuyển nó vào iframe (đã đọc mã tv.js 03/11/2026),
     // nên không bỏ được nút 30m bằng code. Khung nhanh trên thanh công cụ do TradingView quyết định.
     container_id: 'tv_chart',

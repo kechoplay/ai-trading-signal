@@ -802,12 +802,20 @@ trên từng bản ghi + dải tổng token trong ngày.
 - Tự refresh mỗi 60s.
 
 **Chart `/chart` (`public/chart.html`)** là widget nhúng TradingView (`tv.js`), KHÔNG phải Charting Library:
-không vẽ được dữ liệu của hệ thống lên chart, không chạy Pine/script cộng đồng (script SonicR gốc là
-protected, không lấy được). **EMA 34 / 89 / 200 bật sẵn** (thêm 23/10/2026, `EMA_STUDIES`), dựng bằng
-1 study `STD;MA%Ribbon` (đường thứ 4 tắt). Không dùng 3 study `MAExp@tv-basicstudies` vì widget bỏ qua màu theo study (`override`) lẫn `studies_overrides` → mọi EMA cùng
-màu; Ribbon có ít nhất 3 màu khác nhau (màu mặc định của Ribbon, KHÔNG đặt được qua inputs): đường n (0..3) =
-`in_{4n}`..`in_{4n+3}` (bật, loại, nguồn, độ dài). Đường 4 tắt nhưng vẫn in trong legend → đặt EMA 200 cho legend
-không hiện "SMA". Trước 03/11/2026 dùng nhầm bước 5 (tưởng có input màu) → legend "EMA 34 SMA 50 SMA 100 SMA 200", không vẽ đường nào.
+không vẽ được dữ liệu của hệ thống lên chart, không nạp được script trong Pine Editor (`USER;…` — widget chạy
+ẩn danh). **Script Pine đã publish thì nạp được** qua mã `PUB;<id>` trong `studies` (đã thử 02/12/2026, kể cả
+script protected) — danh sách ở `CUSTOM_STUDIES`, hiện có SonicR (`PUB;0dcc3d6a…`, có sẵn dải 34 / dải 89 / EMA 200)
+và script riêng "Vùng Hỗ Trợ / Kháng Cự Đa Khung v9" (`PUB;89ad12c8…`, publish Private + Protected, trang
+`tradingview.com/script/HZAC8O0d-…`). Sửa script trên TradingView rồi "Update" bản publish thì widget tự lấy bản
+mới (mã PUB giữ nguyên). Vùng W/D xa giá làm thang giá tự co giãn → nến bị ép dẹt (tắt W: `in_15: false`, đã thử).
+Tham số script đặt được qua `inputs: { in_N }` — N = thứ tự khai báo input, tính cả bool/màu; đang tắt bảng
+(`in_36`). `overrides` (vd `paneProperties.legendProperties.showStudyArguments`) widget BỎ QUA (đã thử) — ẩn
+đầu vào trên dòng trạng thái phải sửa script (`display = display.none` trong `input.*`).
+Mã PUB không nằm trên URL trang script: trên tradingview.com gỡ hết script khỏi chart, DevTools → Network lọc `PUB`,
+thêm script → request `pine-facade/translate/PUB%3B<id>/…` (`%3B` = `;`) — chart còn script khác thì dễ lấy nhầm mã.
+Trước 02/12/2026 EMA 34/89/200 dựng bằng study `STD;MA%Ribbon` (`EMA_STUDIES`; widget bỏ qua màu theo study lẫn
+`studies_overrides` nên 3 study EMA riêng ra cùng màu; Ribbon: đường n = `in_{4n}`..`in_{4n+3}` = bật, loại, nguồn,
+độ dài, màu không đặt được) — bỏ vì vẽ trùng SonicR.
 Thanh chọn khung KHÔNG chỉnh được: `tv.js` không chuyển `favorites` vào iframe (bản cũ có `favorites.intervals`
 bỏ 30p nhưng chưa từng có tác dụng — gỡ 03/11/2026). `disabled_features: ['header_resolutions']` (chưa thử) nếu có tác dụng thì ẩn cả bộ chọn khung.
 
