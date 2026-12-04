@@ -751,7 +751,7 @@ bấm mở/đóng (Esc cũng đóng). Nạp ở cả `index.html` lẫn `chart.h
 nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingChat.refresh()` để đổi dòng "Đang xem …";
 `window.getChatSymbol()` trả `activeSymbol` (index.html trả null).
 
-- `POST` body `{ message, conversation_id?, symbol?, messages? }`. Trả `{ ok, reply, model, duration_ms, saved, usage }`.
+- `POST` body `{ message, conversation_id?, symbol?, messages?, mode? }`. Trả `{ ok, reply, model, duration_ms, saved, mode, market, usage }`.
   `GET /api/chat` = trạng thái (model, effort, `used_today`, trần).
 - **Lịch sử lưu ở bảng `chat_messages`** (thêm 04/12/2026 — **cần `npx prisma db push` trên server**): mỗi dòng 1 tin,
   gom theo `conversation_id` (trình duyệt sinh, nhớ ở `localStorage.chatConversationId`; nút "＋ Mới" mở id mới, cuộc cũ
@@ -762,7 +762,7 @@ nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingC
 - `GET /api/chat/conversations?limit=` (tiêu đề = câu hỏi đầu, số tin, giờ cập nhật — nút 🕘 trong popup),
   `GET /api/chat/conversations/:id` (tin của một cuộc, mở lại để hỏi tiếp), `DELETE /api/chat/conversations/:id`
   (xóa vĩnh viễn, widget hỏi xác nhận). Lỗi DB → 503.
-- **KHÔNG đi qua `runAnalysis`** (ngoại lệ có chủ đích của Quy tắc 7): không lấy nến, không ra tín hiệu, không ghi
+- **KHÔNG đi qua `runAnalysis`** (ngoại lệ có chủ đích của Quy tắc 7): không lấy nến (trừ chế độ phân tích độc lập bên dưới), không ra tín hiệu, không ghi
   `trading_signals`/`analysis_logs`, không gửi Telegram, nên không chặn single-flight của scheduler. Vẫn dùng
   `ClaudeAnalystService.resolveTransport()` → **tiêu chung quota** (subscription/API key) với phân tích; token nằm ở
   `chat_messages`, không vào `/api/usage`.
@@ -774,6 +774,17 @@ nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingC
   `window.getChatSymbol()` hoặc `localStorage.chartSymbol`.
 - Chặn quota trong RAM: `CHAT_MAX_PER_DAY` (100, reset theo ngày VN, lượt lỗi không tính), `CHAT_MAX_CONCURRENT` (2)
   → 429. Cấu hình `CHAT_*` trong `config.chat`; `CHAT_EFFORT` mặc định `low`, `CHAT_MODEL` trống = `CLAUDE_MODEL`.
+- **Chế độ PHÂN TÍCH ĐỘC LẬP** (thêm 04/12/2026, `mode: 'live'` — công tắc "📈 Phân tích độc lập" trong popup, nhớ ở
+  `localStorage.chatLiveMode`): khối "DỮ LIỆU HỆ THỐNG" được THAY bằng nến mới + ICT FACTS của symbol đang xem (trang không có
+  symbol → `TRADING_INSTRUMENT`), lấy bằng `SignalOrchestrator.fetchIntradayData()` (cùng khung/số nến/lọc nến cuối tuần/
+  crypto extras như `run()`) và dựng bằng `ClaudeAnalystService.buildMarketBrief()` (phần dữ liệu của user prompt intraday,
+  tách ra từ `analyze()` — sửa FACTS là chatbot nhận theo). KHÔNG đọc `trading_signals`/`signal_outcomes`/watcher, không
+  carry-forward; lịch sử hội thoại vẫn kèm (prompt dặn giá trong đó có thể cũ). System prompt riêng (`buildLiveSystemPrompt`):
+  được nêu "Ý tưởng lệnh (chat)" entry/SL/TP1/RR (kỷ luật tối thiểu: premium/discount tại giá vào, SL ngoài swing + ≥0.5×
+  ATR M15, RR ≥ `TRADING_MIN_RR`) — KHÔNG lưu thành tín hiệu, không Telegram, không outcome tracker. Vẫn không qua
+  `runAnalysis`/single-flight. Mỗi lượt vàng tốn ~5 request TwelveData (crypto lấy Binance) → trần riêng
+  `CHAT_LIVE_MAX_PER_DAY` (30, tính trong `CHAT_MAX_PER_DAY`); `CHAT_LIVE_EFFORT` (medium), `CHAT_LIVE_MAX_TOKENS` (16000),
+  `CHAT_LIVE_ENABLED`. Lấy nến lỗi → 502. Chat không lưu cột chế độ — `chat_messages` không phân biệt câu live/DB.
 
 ### GET /api/scheduler
 

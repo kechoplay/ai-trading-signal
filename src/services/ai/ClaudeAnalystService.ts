@@ -107,7 +107,30 @@ export class ClaudeAnalystService {
     rateLimit: RateLimitSnapshot | null;
   }> {
     const systemPrompt = this.buildSystemPrompt(instrument);
+    let userPrompt = this.buildMarketBrief(instrument, candlesByTimeframe, currentPrice, extras);
 
+    // Carry-forward: setup WATCHLIST lần trước → yêu cầu AI kiểm chứng độc lập.
+    if (pending) userPrompt += `\n\n${buildPendingSetupBlock(pending)}`;
+
+    // Lượt do SetupWatcher kích hoạt (chuỗi sweep → BOS/CHoCH → retest phát hiện cơ học).
+    if (triggerNote) userPrompt += `\n\n${buildTriggerNoteBlock(triggerNote)}`;
+
+    const { rawText, usage, rateLimit } = await this.callModel(instrument, systemPrompt, userPrompt);
+    const result = this.parseAnalysisResult(rawText);
+    return { result, rawText, usage, rateLimit };
+  }
+
+  /**
+   * Phần DỮ LIỆU THỊ TRƯỜNG của user prompt intraday: ICT FACTS mọi khung + nến thô +
+   * (crypto) futures sentiment / BTC context. Không kèm carry-forward / watcher note.
+   * Public để chatbot (chế độ phân tích độc lập) dùng đúng bộ dữ liệu như phân tích chính.
+   */
+  buildMarketBrief(
+    instrument: string,
+    candlesByTimeframe: Record<string, Candle[]>,
+    currentPrice: number,
+    extras?: CryptoExtras,
+  ): string {
     // Tiền xử lý: code tính sẵn swing/fib/ATR/FVG/OB/liquidity/kill-zone cho mọi khung.
     // Model chỉ còn DIỄN GIẢI thay vì tự "bấm máy" → thinking ngắn lại, nhanh & chính xác hơn.
     // Nến cuối chưa đóng được preprocess loại khỏi mọi phép tính body close (xem candleTime).
@@ -134,16 +157,7 @@ export class ClaudeAnalystService {
       const extraText = buildCryptoExtras(extras);
       if (extraText) userPrompt += `\n\n${extraText}`;
     }
-
-    // Carry-forward: setup WATCHLIST lần trước → yêu cầu AI kiểm chứng độc lập.
-    if (pending) userPrompt += `\n\n${buildPendingSetupBlock(pending)}`;
-
-    // Lượt do SetupWatcher kích hoạt (chuỗi sweep → BOS/CHoCH → retest phát hiện cơ học).
-    if (triggerNote) userPrompt += `\n\n${buildTriggerNoteBlock(triggerNote)}`;
-
-    const { rawText, usage, rateLimit } = await this.callModel(instrument, systemPrompt, userPrompt);
-    const result = this.parseAnalysisResult(rawText);
-    return { result, rawText, usage, rateLimit };
+    return userPrompt;
   }
 
   /**

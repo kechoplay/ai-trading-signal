@@ -381,6 +381,14 @@ export const config = {
     contextReasoningChars: parseInt(process.env.CHAT_CONTEXT_REASONING_CHARS ?? '6000', 10),
     // Số ngày thống kê kết quả lệnh đưa vào ngữ cảnh.
     contextStatsDays: parseInt(process.env.CHAT_CONTEXT_STATS_DAYS ?? '30', 10),
+    // Chế độ "Phân tích độc lập" (công tắc trong popup): lấy nến mới + FACTS như phân tích chính,
+    // KHÔNG đọc dữ liệu giao dịch trong DB. Nặng hơn hỏi đáp → effort/max tokens riêng.
+    liveEnabled: (process.env.CHAT_LIVE_ENABLED ?? 'true').toLowerCase() !== 'false',
+    liveEffort: process.env.CHAT_LIVE_EFFORT ?? 'medium',
+    liveMaxTokens: parseInt(process.env.CHAT_LIVE_MAX_TOKENS ?? '16000', 10),
+    // Trần lượt phân tích độc lập/ngày (tính trong CHAT_MAX_PER_DAY) — vàng tốn ~5 request
+    // TwelveData mỗi lượt (gói basic 800/ngày). 0 = không giới hạn riêng.
+    liveMaxPerDay: parseInt(process.env.CHAT_LIVE_MAX_PER_DAY ?? '30', 10),
   },
 
   telegram: {

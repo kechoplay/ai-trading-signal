@@ -230,10 +230,12 @@ app.post('/api/chat', requireApiKey, async (req, res) => {
       messages:       req.body?.messages,
       conversationId: req.body?.conversation_id,
       symbol,
+      mode:           req.body?.mode,
       watcherStatus:  setupWatcher.status(),
     });
     res.json({
       ok: true, reply: reply.text, model: reply.model, duration_ms: reply.durationMs, saved: reply.saved,
+      mode: reply.mode, market: reply.market,
       usage: reply.usage ? toUsageJson(reply.usage) : null,
     });
   } catch (err: any) {

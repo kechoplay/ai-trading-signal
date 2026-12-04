@@ -45,9 +45,35 @@ export class SignalOrchestrator {
     usage: TokenUsage | null;
     rateLimit: RateLimitSnapshot | null;
   }> {
-    const { instrument: defaultInstrument, timeframes: defaultTimeframes, cryptoTimeframes, candlesByTf: candlesByTfConfig, candlesByTfCrypto, candlesCount } = config;
-    instrument = instrument ?? defaultInstrument;
+    instrument = instrument ?? config.instrument;
     if (analysisType === DAILY_PLAN) return this.runDailyPlan(instrument, timeframes, trigger);
+
+    const { candlesByTf, currentPrice, extras } = await this.fetchIntradayData(instrument, timeframes);
+
+    // Carry-forward: nếu lần phân tích gần nhất (cùng loại) đang canh WATCHLIST và còn
+    // trong cửa sổ thời gian → nhét lại để AI kiểm chứng thay vì phân tích lại từ đầu.
+    const pending = await this.loadPendingSetup(instrument, analysisType, candlesByTf);
+
+    const { result, rawText, usage, rateLimit } =
+      await this.claude.analyze(instrument, candlesByTf, currentPrice, extras, pending, triggerNote);
+
+    await this.notify(result, rawText, instrument, currentPrice, trigger);
+
+    return { result, rawText, instrument, currentPrice, usage, rateLimit };
+  }
+
+  /**
+   * Dữ liệu thị trường của một lượt intraday: nến các khung (vàng đã bỏ nến cuối tuần), giá
+   * hiện tại, và (crypto) futures sentiment + BTC context. Không đọc/ghi DB, không gọi AI —
+   * dùng chung cho `run()` và chatbot chế độ phân tích độc lập.
+   */
+  async fetchIntradayData(instrument: string, timeframes?: string[]): Promise<{
+    timeframes: string[];
+    candlesByTf: Record<string, Candle[]>;
+    currentPrice: number;
+    extras: CryptoExtras | undefined;
+  }> {
+    const { timeframes: defaultTimeframes, cryptoTimeframes, candlesByTf: candlesByTfConfig, candlesByTfCrypto, candlesCount } = config;
     const isCrypto = isCryptoInstrument(instrument);
     // Crypto (không truyền timeframes riêng) → bộ khung từ M15 (D/H4/H1/M15); còn lại → mặc định.
     const fallbackTimeframes = isCrypto ? cryptoTimeframes : defaultTimeframes;
@@ -75,16 +101,7 @@ export class SignalOrchestrator {
     // Crypto: lấy thêm futures sentiment (funding/OI) + BTC context cho altcoin.
     const extras = await this.fetchCryptoExtras(instrument, candleCounts, candlesCount);
 
-    // Carry-forward: nếu lần phân tích gần nhất (cùng loại) đang canh WATCHLIST và còn
-    // trong cửa sổ thời gian → nhét lại để AI kiểm chứng thay vì phân tích lại từ đầu.
-    const pending = await this.loadPendingSetup(instrument, analysisType, candlesByTf);
-
-    const { result, rawText, usage, rateLimit } =
-      await this.claude.analyze(instrument, candlesByTf, currentPrice, extras, pending, triggerNote);
-
-    await this.notify(result, rawText, instrument, currentPrice, trigger);
-
-    return { result, rawText, instrument, currentPrice, usage, rateLimit };
+    return { timeframes: resolvedTimeframes, candlesByTf, currentPrice, extras };
   }
 
   /**
