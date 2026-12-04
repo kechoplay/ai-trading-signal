@@ -755,7 +755,7 @@ nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingC
   `GET /api/chat` = trạng thái (model, effort, `models`, `efforts`, `used_today`, trần).
 - **Chọn model + effort từng câu** (thêm 04/12/2026): 2 ô chọn trong popup (nhớ ở `localStorage.chatModel` / `chatEffort`,
   trống = mặc định server). `model` phải nằm trong `config.chat.models` = `CHAT_MODEL` + `CLAUDE_MODEL` + `CHAT_MODELS`
-  (mặc định `claude-sonnet-4-6,claude-opus-4-8`), khác → 400; `effort` ∈ low|medium|high|max, khác → 400. Không chọn effort →
+  (mặc định `claude-opus-5-5,claude-sonnet-4-6,claude-opus-4-8`), khác → 400; `effort` ∈ low|medium|high|max, khác → 400. Không chọn effort →
   `CHAT_EFFORT` (hỏi đáp) / `CHAT_LIVE_EFFORT` (phân tích độc lập). Model lưu ở `chat_messages.model`; effort KHÔNG lưu.
   Effort gửi thẳng cho mọi model — đừng đưa vào `CHAT_MODELS` model không hỗ trợ effort/thinking adaptive (vd Haiku).
 - **Lịch sử lưu ở bảng `chat_messages`** (thêm 04/12/2026 — **cần `npx prisma db push` trên server**): mỗi dòng 1 tin,
@@ -778,7 +778,7 @@ nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingC
 - Prompt chỉ kèm `CHAT_HISTORY_MESSAGES` (12) tin gần nhất của cuộc trò chuyện. Symbol đang xem:
   `window.getChatSymbol()` hoặc `localStorage.chartSymbol`.
 - Chặn quota trong RAM: `CHAT_MAX_PER_DAY` (100, reset theo ngày VN, lượt lỗi không tính), `CHAT_MAX_CONCURRENT` (2)
-  → 429. Cấu hình `CHAT_*` trong `config.chat`; `CHAT_EFFORT` mặc định `low`, `CHAT_MODEL` trống = `CLAUDE_MODEL`.
+  → 429. Cấu hình `CHAT_*` trong `config.chat`; `CHAT_EFFORT` mặc định `low`, `CHAT_MODEL` trống = `claude-opus-5-5` (từ 04/12/2026; trước đó = `CLAUDE_MODEL`).
 - **Chế độ PHÂN TÍCH ĐỘC LẬP** (thêm 04/12/2026, `mode: 'live'` — công tắc "📈 Phân tích độc lập" trong popup, nhớ ở
   `localStorage.chatLiveMode`): khối "DỮ LIỆU HỆ THỐNG" được THAY bằng nến mới + ICT FACTS của symbol đang xem (trang không có
   symbol → `TRADING_INSTRUMENT`), lấy bằng `SignalOrchestrator.fetchIntradayData()` (cùng khung/số nến/lọc nến cuối tuần/

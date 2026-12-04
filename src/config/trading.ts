@@ -364,8 +364,9 @@ export const config = {
   // (AI_AUTH_MODE), nhưng KHÔNG đi qua single-flight của runAnalysis (không lưu tín hiệu).
   chat: {
     enabled: (process.env.CHAT_ENABLED ?? 'true').toLowerCase() !== 'false',
-    // Trống = CLAUDE_MODEL. Hỏi đáp không cần model nặng như phân tích.
-    model: process.env.CHAT_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
+    // Model mặc định của chatbot (ô chọn "Mặc định") — trống = Claude Opus 5.5. Độc lập với CLAUDE_MODEL
+    // của phân tích chính (trước 04/12/2026 trống = CLAUDE_MODEL).
+    model: process.env.CHAT_MODEL || 'claude-opus-5-5',
     // low|medium|high|max — hỏi đáp mặc định 'low' để trả lời nhanh, ít tốn quota.
     effort: process.env.CHAT_EFFORT ?? 'low',
     maxTokens: parseInt(process.env.CHAT_MAX_TOKENS ?? '8000', 10),
@@ -392,9 +393,9 @@ export const config = {
     // Model người dùng được chọn cho từng câu hỏi (ô chọn trong popup). CHAT_MODEL + CLAUDE_MODEL luôn có
     // trong danh sách; model không có ở đây bị từ chối (400) — tránh gọi model lạ tốn quota/lỗi API.
     models: Array.from(new Set([
-      process.env.CHAT_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
+      process.env.CHAT_MODEL || 'claude-opus-5-5',
       process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
-      ...(process.env.CHAT_MODELS ?? 'claude-sonnet-4-6,claude-opus-4-8')
+      ...(process.env.CHAT_MODELS ?? 'claude-opus-5-5,claude-sonnet-4-6,claude-opus-4-8')
         .split(',').map((s) => s.trim()).filter(Boolean),
     ])),
   },
