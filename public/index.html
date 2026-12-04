@@ -1030,5 +1030,7 @@ function renderSwing(data) {
 loadLatest();
 setInterval(loadLatest, 60_000);
 </script>
+<script>window.getChatSymbol = () => null; // dashboard không chọn symbol — chat đọc mọi symbol</script>
+<script src="/chat-widget.js" defer></script>
 </body>
 </html>

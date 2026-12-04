@@ -360,6 +360,29 @@ export const config = {
     rawCandlesCryptoH4: parseInt(process.env.CLAUDE_RAW_CANDLES_CRYPTO_H4 ?? '12', 10),
   },
 
+  // Chatbot hỏi đáp trading (POST /api/chat) — dùng chung transport/quota với phân tích
+  // (AI_AUTH_MODE), nhưng KHÔNG đi qua single-flight của runAnalysis (không lưu tín hiệu).
+  chat: {
+    enabled: (process.env.CHAT_ENABLED ?? 'true').toLowerCase() !== 'false',
+    // Trống = CLAUDE_MODEL. Hỏi đáp không cần model nặng như phân tích.
+    model: process.env.CHAT_MODEL || process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
+    // low|medium|high|max — hỏi đáp mặc định 'low' để trả lời nhanh, ít tốn quota.
+    effort: process.env.CHAT_EFFORT ?? 'low',
+    maxTokens: parseInt(process.env.CHAT_MAX_TOKENS ?? '8000', 10),
+    // Số tin nhắn lịch sử gần nhất gửi kèm (client giữ lịch sử, server cắt bớt).
+    historyMessages: parseInt(process.env.CHAT_HISTORY_MESSAGES ?? '12', 10),
+    // Độ dài tối đa của MỘT tin nhắn (ký tự) — chặn dán cả trang vào ô chat.
+    maxMessageChars: parseInt(process.env.CHAT_MAX_MESSAGE_CHARS ?? '4000', 10),
+    // Trần số câu hỏi/ngày (giờ VN, đếm trong RAM) — 0 = không giới hạn.
+    maxPerDay: parseInt(process.env.CHAT_MAX_PER_DAY ?? '100', 10),
+    // Số câu hỏi xử lý song song tối đa — vượt thì trả 429.
+    maxConcurrent: parseInt(process.env.CHAT_MAX_CONCURRENT ?? '2', 10),
+    // Độ dài phân tích chi tiết của tín hiệu/plan mới nhất nhét vào ngữ cảnh (ký tự).
+    contextReasoningChars: parseInt(process.env.CHAT_CONTEXT_REASONING_CHARS ?? '6000', 10),
+    // Số ngày thống kê kết quả lệnh đưa vào ngữ cảnh.
+    contextStatsDays: parseInt(process.env.CHAT_CONTEXT_STATS_DAYS ?? '30', 10),
+  },
+
   telegram: {
     botToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
     chatId: process.env.TELEGRAM_CHAT_ID ?? '',

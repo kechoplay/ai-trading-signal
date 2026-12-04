@@ -308,6 +308,9 @@
 
     .empty { text-align: center; padding: 40px 20px; color: var(--muted); font-size: 13px; }
 
+    /* Nút chat nổi (public/chat-widget.js): mobile nâng lên trên thanh "Nhịp nhỏ" ở đáy. */
+    @media (max-width: 820px) { :root { --tc-fab-bottom: 64px; } }
+
     /* ── Modal danh sách tín hiệu từ Claude ── */
     .sig-overlay {
       display: none;
@@ -661,6 +664,8 @@ const CRYPTO_BASES = ['BTC','ETH','BNB','SOL','XRP','ADA','DOGE','LTC','AVAX','D
 
 let symbols = [];
 let activeSymbol = null;
+// Symbol đang xem → chatbot (public/chat-widget.js) kèm phân tích chi tiết của symbol này vào ngữ cảnh.
+window.getChatSymbol = () => activeSymbol || null;
 let tvWidget = null;
 // Khung của kết quả nhịp nhỏ đang hiển thị trong panel — đọc lại từ interval hiện tại
 // của chart ở MỖI lần bấm 🔄 (panel không tự dò lại, xem runSwing()).
@@ -756,6 +761,7 @@ function loadChart(symbol) {
   activeSymbol = symbol;
   localStorage.setItem('chartSymbol', symbol); // nhớ symbol đang xem
   document.getElementById('currentSymbol').textContent = symbol;
+  window.tradingChat?.refresh(); // dòng "Đang xem …" trong popup chat
   document.getElementById('tv_chart').innerHTML = '';
   tvWidget = new TradingView.widget({
     autosize: true,
@@ -1781,5 +1787,6 @@ setInterval(loadSchedulerStatus, 60_000);
 setInterval(loadWatcherStatus, 60_000);
 setInterval(tickClock, 1_000);
 </script>
+<script src="/chat-widget.js" defer></script>
 </body>
 </html>

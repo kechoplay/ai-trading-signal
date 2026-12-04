@@ -23,6 +23,7 @@ import { McpOAuthProvider, createAuthCode } from './services/auth/McpOAuthProvid
 import { FailureLimiter, safeEqual } from './services/auth/security';
 import { SignalOutcomeTracker } from './services/outcome/SignalOutcomeTracker';
 import { confidenceBand, dedupeSetups, groupBy, summarize } from './services/outcome/outcomeStats';
+import { ChatRequestError, TradingChatService, validConversationId } from './services/chat/TradingChatService';
 
 const app = express();
 // Khởi tạo sớm để route /api/scheduler tham chiếu được; chỉ .start() sau khi listen.
@@ -201,6 +202,81 @@ app.get('/api/setup-watcher/history', requireApiKey, async (req, res) => {
   } catch (err: any) {
     logger.error('GET /api/setup-watcher/history failed', { error: err?.message ?? String(err) });
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── Chatbot hỏi đáp trading ─────────────────────────────────────────────────
+// Không đi qua runAnalysis (không ra tín hiệu, không lưu DB, không chặn scheduler) — xem
+// TradingChatService. Transport khởi tạo lười: AI_AUTH_MODE=apikey mà thiếu key thì chỉ
+// /api/chat lỗi, server vẫn chạy.
+let chatService: TradingChatService | null = null;
+const getChatService = (): TradingChatService => (chatService ??= TradingChatService.fromConfig());
+
+app.get('/api/chat', requireApiKey, (_req, res) => {
+  try {
+    res.json(getChatService().status());
+  } catch (err: any) {
+    res.json({ enabled: false, error: err?.message ?? String(err) });
+  }
+});
+
+// Body: { message, conversation_id?, symbol?, messages? } — có conversation_id thì lịch sử đọc/ghi bảng
+// chat_messages; `messages` (lịch sử phía client) chỉ dùng khi không đọc được DB.
+app.post('/api/chat', requireApiKey, async (req, res) => {
+  try {
+    const symbol = typeof req.body?.symbol === 'string' ? req.body.symbol : null;
+    const reply = await getChatService().reply({
+      message:        req.body?.message,
+      messages:       req.body?.messages,
+      conversationId: req.body?.conversation_id,
+      symbol,
+      watcherStatus:  setupWatcher.status(),
+    });
+    res.json({
+      ok: true, reply: reply.text, model: reply.model, duration_ms: reply.durationMs, saved: reply.saved,
+      usage: reply.usage ? toUsageJson(reply.usage) : null,
+    });
+  } catch (err: any) {
+    if (err instanceof ChatRequestError) {
+      res.status(err.status).json({ ok: false, error: err.message });
+      return;
+    }
+    logger.error('POST /api/chat failed', { error: err?.message ?? String(err) });
+    res.status(502).json({ ok: false, error: err?.message ?? 'Chat thất bại' });
+  }
+});
+
+// Lịch sử chat (bảng chat_messages). Bảng chưa tạo (chưa `prisma db push`) → 503 để widget báo rõ.
+const chatHistoryError = (res: Response, where: string, err: any): void => {
+  logger.error(`${where} failed`, { error: err?.message ?? String(err) });
+  res.status(503).json({ error: 'Chưa đọc được lịch sử chat — đã chạy `npx prisma db push` trên server chưa?' });
+};
+
+// ?limit=30 (tối đa 200) — cuộc trò chuyện mới cập nhật trước, tiêu đề = câu hỏi đầu tiên.
+app.get('/api/chat/conversations', requireApiKey, async (req, res) => {
+  try {
+    const limit = parseInt(String(req.query.limit ?? '30'), 10) || 30;
+    res.json(await getChatService().listConversations(limit));
+  } catch (err: any) {
+    chatHistoryError(res, 'GET /api/chat/conversations', err);
+  }
+});
+
+app.get('/api/chat/conversations/:id', requireApiKey, async (req, res) => {
+  if (!validConversationId(req.params.id)) { res.status(400).json({ error: 'conversation id không hợp lệ' }); return; }
+  try {
+    res.json({ id: req.params.id, messages: await getChatService().getConversation(req.params.id) });
+  } catch (err: any) {
+    chatHistoryError(res, 'GET /api/chat/conversations/:id', err);
+  }
+});
+
+app.delete('/api/chat/conversations/:id', requireApiKey, async (req, res) => {
+  if (!validConversationId(req.params.id)) { res.status(400).json({ error: 'conversation id không hợp lệ' }); return; }
+  try {
+    res.json({ ok: true, deleted: await getChatService().deleteConversation(req.params.id) });
+  } catch (err: any) {
+    chatHistoryError(res, 'DELETE /api/chat/conversations/:id', err);
   }
 });
 

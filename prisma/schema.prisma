@@ -194,3 +194,27 @@ model SetupWatchTick {
   @@index([symbol, created_at])
   @@map("setup_watch_ticks")
 }
+
+// Lịch sử chatbot hỏi đáp (POST /api/chat — services/chat/TradingChatService.ts). Mỗi dòng là một tin
+// nhắn; tin cùng `conversation_id` là một cuộc trò chuyện (id do trình duyệt sinh, nút "Mới" mở id mới
+// — tin cũ vẫn giữ). Chỉ ghi khi model trả lời thành công (câu hỏi + câu trả lời cùng lúc).
+model ChatMessage {
+  id              Int      @id @default(autoincrement())
+  conversation_id String   @db.VarChar(64)
+  role            String   @db.VarChar(16)   // user | assistant
+  content         String   @db.LongText
+  // Symbol đang xem lúc hỏi (null = không chọn symbol).
+  symbol          String?
+  // Chỉ có ở tin assistant.
+  model              String?
+  duration_ms        Int?
+  input_tokens       Int?
+  output_tokens      Int?
+  cache_read_tokens  Int?
+  cache_write_tokens Int?
+  created_at      DateTime @default(now())
+
+  @@index([conversation_id, id])
+  @@index([created_at])
+  @@map("chat_messages")
+}

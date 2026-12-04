@@ -66,6 +66,8 @@ D:/ai-trading-signal/
         │   ├── BinanceFuturesService.ts ← funding rate + open interest (crypto)
         │   ├── OandaProvider.ts       ← provider thay thế
         │   └── candleTime.ts          ← nhận diện nến ĐANG CHẠY (chưa đóng) + giờ theo múi IANA
+        ├── chat/
+        │   └── TradingChatService.ts  ← chatbot hỏi đáp (POST /api/chat) — ngữ cảnh từ DB, không ra lệnh
         ├── setup/
         │   ├── SetupDetector.ts       ← dò chuỗi sweep → BOS/CHoCH có displacement → retest (hàm thuần)
         │   └── SetupWatcher.ts        ← job nền mỗi 5p, chỉ gọi AI khi chuỗi tới bước RETEST
@@ -175,6 +177,10 @@ không có gì đổi (~170 dòng/symbol/ngày): `price`, `bias`, `buy_stage`/`s
 (`IDLE` / `TRIGGERED` / `SKIPPED` / `ERROR` / `BUSY` = bỏ tick vì tick trước còn chờ AI), `analysis_action`,
 `reason`, `detail` (JSON note từng hướng), `duration_ms`. `created_at` = lúc BẮT ĐẦU dò (ghi tường minh) —
 UI dựa vào đó để lồng các bản ghi `setup_watch_events` vào đúng lần dò sinh ra chúng. Index `(symbol, created_at)`.
+
+**Bảng `chat_messages`** (thêm 04/12/2026): lịch sử chatbot hỏi đáp — `conversation_id`, `role` (user/assistant),
+`content`, `symbol`, và với tin assistant: `model`, `duration_ms`, 4 cột token. Xem mục POST /api/chat.
+**Tạo bảng bằng `npx prisma db push` trên server** — chưa tạo thì chatbot vẫn trả lời nhưng không lưu.
 
 **Bảng `signal_outcomes`** (thêm 26/10/2026): kết quả THẬT của tín hiệu BUY/SELL intraday, 1-1 với
 `trading_signals` qua `signal_id` (không khoá ngoại — bảng thuần cộng thêm). `status`: `PENDING` (chờ giá
@@ -737,6 +743,37 @@ MỌI symbol của `DAILY_PLAN_SYMBOLS`, lần lượt, CHẠY NỀN trong `Dail
 `runBatch` với mốc theo lịch, `trigger: 'api'`) → trả 202 ngay vì ~3 phút/symbol dễ bị proxy cắt request.
 Đụng single-flight intraday thì chờ như mốc theo lịch; 409 khi một lượt plan khác chưa xong (và ngược lại,
 mốc theo lịch tới giữa lượt bấm tay thì bỏ mốc). Nút poll `GET /api/daily-plan` mỗi 10s để hiện tiến độ.
+
+### POST /api/chat / GET /api/chat — Chatbot hỏi đáp trading (thêm 04/12/2026)
+
+**File:** `src/services/chat/TradingChatService.ts` + `public/chat-widget.js` — popup: nút 💬 nổi góc phải dưới,
+bấm mở/đóng (Esc cũng đóng). Nạp ở cả `index.html` lẫn `chart.html`; chart đặt `--tc-fab-bottom: 64px` ở mobile để nút
+nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingChat.refresh()` để đổi dòng "Đang xem …";
+`window.getChatSymbol()` trả `activeSymbol` (index.html trả null).
+
+- `POST` body `{ message, conversation_id?, symbol?, messages? }`. Trả `{ ok, reply, model, duration_ms, saved, usage }`.
+  `GET /api/chat` = trạng thái (model, effort, `used_today`, trần).
+- **Lịch sử lưu ở bảng `chat_messages`** (thêm 04/12/2026 — **cần `npx prisma db push` trên server**): mỗi dòng 1 tin,
+  gom theo `conversation_id` (trình duyệt sinh, nhớ ở `localStorage.chatConversationId`; nút "＋ Mới" mở id mới, cuộc cũ
+  giữ nguyên). Câu hỏi + câu trả lời ghi cùng lúc trong một transaction, CHỈ khi model trả lời thành công; tin assistant
+  kèm model, `duration_ms`, 4 cột token. Lịch sử đưa vào prompt đọc từ DB theo `conversation_id`; bảng chưa tạo / lỗi DB →
+  dùng `messages` client gửi kèm và trả `saved: false` (widget báo "chưa lưu được"). `localStorage.chatHistory` chỉ là
+  bản đệm theo cuộc đang mở.
+- `GET /api/chat/conversations?limit=` (tiêu đề = câu hỏi đầu, số tin, giờ cập nhật — nút 🕘 trong popup),
+  `GET /api/chat/conversations/:id` (tin của một cuộc, mở lại để hỏi tiếp), `DELETE /api/chat/conversations/:id`
+  (xóa vĩnh viễn, widget hỏi xác nhận). Lỗi DB → 503.
+- **KHÔNG đi qua `runAnalysis`** (ngoại lệ có chủ đích của Quy tắc 7): không lấy nến, không ra tín hiệu, không ghi
+  `trading_signals`/`analysis_logs`, không gửi Telegram, nên không chặn single-flight của scheduler. Vẫn dùng
+  `ClaudeAnalystService.resolveTransport()` → **tiêu chung quota** (subscription/API key) với phân tích; token nằm ở
+  `chat_messages`, không vào `/api/usage`.
+- Mỗi câu hỏi = 1 lượt LLM. User prompt = block "DỮ LIỆU HỆ THỐNG" dựng từ DB lúc hỏi (tín hiệu intraday mới nhất
+  ≤48h từng symbol + outcome, lệnh `PENDING`/`OPEN`, thống kê `dedupeSetups` N ngày, plan ≤24h, `setupWatcher.status()`,
+  text phân tích đầy đủ của symbol đang xem) + lịch sử ghép thành transcript (transport là single-turn) + câu hỏi.
+  Mỗi phần ngữ cảnh fail-soft. Prompt cấm bịa giá và cấm tự lập lệnh mới — model không thấy nến.
+- Prompt chỉ kèm `CHAT_HISTORY_MESSAGES` (12) tin gần nhất của cuộc trò chuyện. Symbol đang xem:
+  `window.getChatSymbol()` hoặc `localStorage.chartSymbol`.
+- Chặn quota trong RAM: `CHAT_MAX_PER_DAY` (100, reset theo ngày VN, lượt lỗi không tính), `CHAT_MAX_CONCURRENT` (2)
+  → 429. Cấu hình `CHAT_*` trong `config.chat`; `CHAT_EFFORT` mặc định `low`, `CHAT_MODEL` trống = `CLAUDE_MODEL`.
 
 ### GET /api/scheduler
 
