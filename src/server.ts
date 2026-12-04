@@ -231,10 +231,12 @@ app.post('/api/chat', requireApiKey, async (req, res) => {
       conversationId: req.body?.conversation_id,
       symbol,
       mode:           req.body?.mode,
+      model:          req.body?.model,
+      effort:         req.body?.effort,
       watcherStatus:  setupWatcher.status(),
     });
     res.json({
-      ok: true, reply: reply.text, model: reply.model, duration_ms: reply.durationMs, saved: reply.saved,
+      ok: true, reply: reply.text, model: reply.model, effort: reply.effort, duration_ms: reply.durationMs, saved: reply.saved,
       mode: reply.mode, market: reply.market,
       usage: reply.usage ? toUsageJson(reply.usage) : null,
     });

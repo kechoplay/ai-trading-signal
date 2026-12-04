@@ -751,8 +751,13 @@ bấm mở/đóng (Esc cũng đóng). Nạp ở cả `index.html` lẫn `chart.h
 nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingChat.refresh()` để đổi dòng "Đang xem …";
 `window.getChatSymbol()` trả `activeSymbol` (index.html trả null).
 
-- `POST` body `{ message, conversation_id?, symbol?, messages?, mode? }`. Trả `{ ok, reply, model, duration_ms, saved, mode, market, usage }`.
-  `GET /api/chat` = trạng thái (model, effort, `used_today`, trần).
+- `POST` body `{ message, conversation_id?, symbol?, messages?, mode?, model?, effort? }`. Trả `{ ok, reply, model, effort, duration_ms, saved, mode, market, usage }`.
+  `GET /api/chat` = trạng thái (model, effort, `models`, `efforts`, `used_today`, trần).
+- **Chọn model + effort từng câu** (thêm 04/12/2026): 2 ô chọn trong popup (nhớ ở `localStorage.chatModel` / `chatEffort`,
+  trống = mặc định server). `model` phải nằm trong `config.chat.models` = `CHAT_MODEL` + `CLAUDE_MODEL` + `CHAT_MODELS`
+  (mặc định `claude-sonnet-4-6,claude-opus-4-8`), khác → 400; `effort` ∈ low|medium|high|max, khác → 400. Không chọn effort →
+  `CHAT_EFFORT` (hỏi đáp) / `CHAT_LIVE_EFFORT` (phân tích độc lập). Model lưu ở `chat_messages.model`; effort KHÔNG lưu.
+  Effort gửi thẳng cho mọi model — đừng đưa vào `CHAT_MODELS` model không hỗ trợ effort/thinking adaptive (vd Haiku).
 - **Lịch sử lưu ở bảng `chat_messages`** (thêm 04/12/2026 — **cần `npx prisma db push` trên server**): mỗi dòng 1 tin,
   gom theo `conversation_id` (trình duyệt sinh, nhớ ở `localStorage.chatConversationId`; nút "＋ Mới" mở id mới, cuộc cũ
   giữ nguyên). Câu hỏi + câu trả lời ghi cùng lúc trong một transaction, CHỈ khi model trả lời thành công; tin assistant

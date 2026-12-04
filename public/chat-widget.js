@@ -13,6 +13,9 @@
  * Công tắc "📈 Phân tích độc lập" (localStorage 'chatLiveMode'): bật → gửi mode 'live', server lấy nến
  * mới + FACTS của symbol đang xem (trang không có symbol → TRADING_INSTRUMENT) và KHÔNG dùng dữ liệu DB;
  * mỗi câu tốn request provider + nhiều token hơn, trần riêng CHAT_LIVE_MAX_PER_DAY.
+ *
+ * Ô chọn Model / Effort (localStorage 'chatModel' / 'chatEffort', trống = mặc định của server) gửi kèm từng câu;
+ * danh sách model lấy từ GET /api/chat (`models` = CHAT_MODELS) lúc mở popup lần đầu.
  */
 (function () {
   'use strict';
@@ -22,6 +25,9 @@
   const CACHE_KEY = 'chatHistory';
   const CONV_KEY = 'chatConversationId';
   const LIVE_KEY = 'chatLiveMode';
+  const MODEL_KEY = 'chatModel';
+  const EFFORT_KEY = 'chatEffort';
+  const EFFORTS = ['low', 'medium', 'high', 'max'];
   const MAX_CACHED = 40;
   const SUGGESTIONS = [
     'Tín hiệu vàng mới nhất nói gì? Vì sao?',
@@ -92,6 +98,12 @@
   .tc-mode input:focus-visible + .tc-switch{outline:2px solid #6366f1;outline-offset:2px}
   .tc-mode-hint{color:#6b7280;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .tc-mode.on .tc-mode-hint{color:#047857}
+  .tc-opts{display:flex;align-items:center;gap:10px;padding:6px 12px;border-top:1px solid #f1f2f6;background:#fff;font-size:12px;color:#6b7280}
+  .tc-opts label{display:flex;align-items:center;gap:5px;min-width:0}
+  .tc-opts label:first-child{flex:1}
+  .tc-opts select{border:1px solid #d1d5db;border-radius:7px;padding:3px 6px;font:inherit;font-size:12px;color:#1a1d23;background:#fff;min-width:0;max-width:100%}
+  .tc-opts label:first-child select{flex:1}
+  .tc-opts select:focus{outline:none;border-color:#6366f1}
   .tc-foot{border-top:1px solid #e8eaed;padding:10px;display:flex;gap:8px;background:#fff}
   .tc-input{flex:1;resize:none;border:1px solid #d1d5db;border-radius:10px;padding:8px 10px;font:inherit;
     min-height:40px;max-height:120px;outline:none}
@@ -112,6 +124,7 @@
   let conversations = null;           // danh sách cuộc trò chuyện (view 'list')
   let note = null;                    // dòng nhắc vàng (vd chưa lưu được lên server)
   let liveMode = readLs(LIVE_KEY) === '1'; // công tắc phân tích độc lập
+  let chatStatus = null;              // GET /api/chat — danh sách model + effort mặc định
 
   function readLs(k) { try { return localStorage.getItem(k); } catch { return null; } }
   function writeLs(k, v) { try { localStorage.setItem(k, v); } catch { /* chế độ riêng tư */ } }
@@ -175,6 +188,10 @@
       <span style="white-space:nowrap">📈 Phân tích độc lập</span>
       <span class="tc-mode-hint" data-mode-hint></span>
     </label>
+    <div class="tc-opts" data-opts>
+      <label title="Model trả lời câu hỏi này (danh sách: CHAT_MODELS trên server)">Model <select data-model></select></label>
+      <label title="Độ sâu suy luận — cao hơn thì chậm hơn và tốn token hơn">Effort <select data-effort></select></label>
+    </div>
     <form class="tc-foot" data-form>
       <textarea class="tc-input" data-input rows="1" placeholder="Nhập câu hỏi… (Enter để gửi)" title="Enter gửi · Shift+Enter xuống dòng"></textarea>
       <button class="tc-send" data-send type="submit">Gửi</button>
@@ -193,11 +210,17 @@
   const modeRow = panel.querySelector('[data-mode]');
   const liveBox = panel.querySelector('[data-live]');
   const modeHint = panel.querySelector('[data-mode-hint]');
+  const modelSel = panel.querySelector('[data-model]');
+  const effortSel = panel.querySelector('[data-effort]');
+  modelSel.addEventListener('change', () => writeLs(MODEL_KEY, modelSel.value));
+  effortSel.addEventListener('change', () => writeLs(EFFORT_KEY, effortSel.value));
+  fillOptions();
   liveBox.checked = liveMode;
   liveBox.addEventListener('change', () => {
     liveMode = liveBox.checked;
     writeLs(LIVE_KEY, liveMode ? '1' : '0');
     updateSub();
+    fillOptions();
     render();
     input.focus();
   });
@@ -241,6 +264,7 @@
       updateSub();
       render();
       if (!loadedFromServer) loadConversation(conversationId);
+      if (!chatStatus) loadStatus();
       setTimeout(() => input.focus(), 0);
     }
   }
@@ -260,6 +284,44 @@
 
   // Trang gọi khi đổi symbol (chart.html).
   window.tradingChat = { refresh() { updateSub(); }, open() { toggle(true); } };
+
+  // ─── Chọn model / effort ──────────────────────────────────────────────────
+  async function loadStatus() {
+    try {
+      chatStatus = await api('/api/chat');
+      fillOptions();
+    } catch { /* giữ ô "Mặc định" — server vẫn dùng cấu hình của nó */ }
+  }
+
+  /** Đổ lại 2 ô chọn: "Mặc định (…)" + danh sách; giữ lựa chọn đã lưu nếu còn hợp lệ. */
+  function fillOptions() {
+    const st = chatStatus || {};
+    const models = Array.isArray(st.models) ? st.models : [];
+    const savedModel = readLs(MODEL_KEY) || '';
+    modelSel.innerHTML = '';
+    modelSel.appendChild(option('', st.model ? `Mặc định (${st.model})` : 'Mặc định'));
+    for (const m of models) modelSel.appendChild(option(m, m));
+    // Model đã lưu không còn trong danh sách (đổi CHAT_MODELS) → về mặc định; chưa tải danh sách thì giữ.
+    modelSel.value = !savedModel || (chatStatus && !models.includes(savedModel)) ? '' : savedModel;
+    if (savedModel && modelSel.value !== savedModel) {
+      if (chatStatus) writeLs(MODEL_KEY, '');
+      else { modelSel.appendChild(option(savedModel, savedModel)); modelSel.value = savedModel; }
+    }
+
+    const defEffort = liveMode ? st.live_effort : st.effort;
+    const savedEffort = readLs(EFFORT_KEY) || '';
+    effortSel.innerHTML = '';
+    effortSel.appendChild(option('', defEffort ? `Mặc định (${defEffort})` : 'Mặc định'));
+    for (const e of EFFORTS) effortSel.appendChild(option(e, e));
+    effortSel.value = EFFORTS.includes(savedEffort) ? savedEffort : '';
+  }
+
+  function option(value, label) {
+    const o = document.createElement('option');
+    o.value = value;
+    o.textContent = label;
+    return o;
+  }
 
   // ─── Lịch sử trên server ──────────────────────────────────────────────────
   function metaOf(m) {
@@ -330,6 +392,7 @@
     listBtn.classList.toggle('on', view === 'list');
     panel.querySelector('[data-form]').style.display = view === 'list' ? 'none' : '';
     modeRow.style.display = view === 'list' ? 'none' : '';
+    panel.querySelector('[data-opts]').style.display = view === 'list' ? 'none' : '';
     body.innerHTML = '';
     if (view === 'list') { renderList(); return; }
 
@@ -392,6 +455,8 @@
     busy = live ? 'live' : true;
     sendBtn.disabled = true;
     liveBox.disabled = true;
+    modelSel.disabled = true;
+    effortSel.disabled = true;
     input.value = '';
     autoGrow();
     const prior = history.map((m) => ({ role: m.role, content: m.content }));
@@ -406,6 +471,8 @@
         body: JSON.stringify({
           message: q, conversation_id: conversationId, symbol: getSymbol(), messages: prior,
           mode: live ? 'live' : 'db',
+          ...(modelSel.value ? { model: modelSel.value } : {}),
+          ...(effortSel.value ? { effort: effortSel.value } : {}),
         }),
       });
       if (!data.ok) throw new Error(data.error || 'Chat thất bại');
@@ -413,7 +480,8 @@
       const tok = data.usage ? ` · ${fmtNum(data.usage.total_input_tokens)} in / ${fmtNum(data.usage.output_tokens)} out` : '';
       const mk = data.market;
       const src = mk ? `📈 ${mk.symbol}${mk.price != null ? ' giá ' + mk.price : ''} · ` : '';
-      history.push({ role: 'assistant', content: data.reply, meta: `${src}${fmtTime(new Date())} · ${secs}s${tok}` });
+      const used = data.model ? `${data.model}${data.effort ? ' · ' + data.effort : ''} · ` : '';
+      history.push({ role: 'assistant', content: data.reply, meta: `${src}${used}${fmtTime(new Date())} · ${secs}s${tok}` });
       note = data.saved === false ? 'Câu trả lời này chưa lưu được lên server — chỉ còn trên trình duyệt này.' : null;
       saveCache();
     } catch (e) {
@@ -426,6 +494,8 @@
       busy = false;
       sendBtn.disabled = false;
       liveBox.disabled = false;
+      modelSel.disabled = false;
+      effortSel.disabled = false;
       render(error);
       input.focus();
     }

@@ -41,6 +41,10 @@ export interface ChatRequest {
   symbol?: string | null;
   /** 'live' = phân tích độc lập (lấy nến mới, không dùng dữ liệu DB). Khác → hỏi đáp từ DB. */
   mode?: unknown;
+  /** Model cho riêng câu này — phải nằm trong CHAT_MODELS. Trống → CHAT_MODEL. */
+  model?: unknown;
+  /** Effort cho riêng câu này (low|medium|high|max). Trống → CHAT_EFFORT / CHAT_LIVE_EFFORT. */
+  effort?: unknown;
   /** Ảnh chụp SetupWatcher.status() — truyền từ server để service không phụ thuộc instance. */
   watcherStatus?: Record<string, unknown> | null;
 }
@@ -48,6 +52,7 @@ export interface ChatRequest {
 export interface ChatReply {
   text: string;
   model: string;
+  effort: Effort;
   durationMs: number;
   usage: TokenUsage | null;
   /** Đã ghi câu hỏi + câu trả lời vào chat_messages chưa (false: thiếu conversationId / lỗi DB). */
@@ -133,6 +138,8 @@ function buildLiveSystemPrompt(symbol: string): string {
 4. Câu hỏi ngoài trading/thị trường → trả lời rất ngắn rồi lái về chủ đề.`;
 }
 
+const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'max'];
+
 const ROLE_LABEL: Record<ChatTurn['role'], string> = { user: 'Người dùng', assistant: 'Trợ lý' };
 
 export class TradingChatService {
@@ -160,6 +167,8 @@ export class TradingChatService {
       enabled:        c.enabled,
       model:          c.model,
       effort:         c.effort,
+      models:         c.models,
+      efforts:        EFFORTS,
       auth_mode:      config.claude.authMode,
       max_per_day:    c.maxPerDay,
       used_today:     this.dayCount,
@@ -200,6 +209,18 @@ export class TradingChatService {
     // Phân tích độc lập luôn cần một symbol — trang không có chart (index.html) → symbol mặc định.
     const liveSymbol = live ? (symbol ?? config.instrument.toUpperCase()) : null;
 
+    // Model/effort chọn theo từng câu — chỉ nhận giá trị trong danh sách cho phép.
+    const pickedModel = typeof req.model === 'string' ? req.model.trim() : '';
+    if (pickedModel && !c.models.includes(pickedModel)) {
+      throw new ChatRequestError(`Model "${pickedModel}" không có trong CHAT_MODELS (${c.models.join(', ')}).`, 400);
+    }
+    const pickedEffort = typeof req.effort === 'string' ? req.effort.trim().toLowerCase() : '';
+    if (pickedEffort && !EFFORTS.includes(pickedEffort as Effort)) {
+      throw new ChatRequestError(`Effort "${pickedEffort}" không hợp lệ (${EFFORTS.join(' | ')}).`, 400);
+    }
+    const model = pickedModel || c.model;
+    const effort = (pickedEffort || (live ? c.liveEffort : c.effort)) as Effort;
+
     this.rollDay();
     if (c.maxPerDay > 0 && this.dayCount >= c.maxPerDay) {
       throw new ChatRequestError(`Đã hết ${c.maxPerDay} câu hỏi hôm nay (CHAT_MAX_PER_DAY).`, 429);
@@ -236,26 +257,26 @@ export class TradingChatService {
       ].filter(Boolean).join('\n\n');
 
       const result = await this.transport.complete({
-        model:     c.model,
+        model,
         system:    liveSymbol ? buildLiveSystemPrompt(liveSymbol) : SYSTEM_PROMPT,
         userPrompt,
         maxTokens: live ? c.liveMaxTokens : c.maxTokens,
-        effort:    (live ? c.liveEffort : c.effort) as Effort,
+        effort,
       });
 
       const durationMs = Date.now() - startedAt;
       logger.info('Chat trả lời xong', {
-        transport: this.transport.name, model: c.model, mode: live ? 'live' : 'db', duration_ms: durationMs,
+        transport: this.transport.name, model, effort, mode: live ? 'live' : 'db', duration_ms: durationMs,
         symbol: liveSymbol ?? symbol, conversation: conversationId, history: history.length,
         prompt_chars: userPrompt.length, usage: result.usage,
       });
       const text = result.text.trim();
       if (!text) throw new Error('Model không trả về nội dung.');
       const saved = conversationId
-        ? await this.saveExchange(conversationId, liveSymbol ?? symbol, question.content, text, c.model, durationMs, result.usage)
+        ? await this.saveExchange(conversationId, liveSymbol ?? symbol, question.content, text, model, durationMs, result.usage)
         : false;
       return {
-        text, model: c.model, durationMs, usage: result.usage, saved,
+        text, model, effort, durationMs, usage: result.usage, saved,
         mode: live ? 'live' : 'db', market: context.market,
       };
     } catch (err) {
