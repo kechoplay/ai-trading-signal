@@ -4,6 +4,9 @@ import {
   ApiRateLimit, LlmTransport, LlmCompletionParams, LlmCompletionResult, TokenUsage,
 } from './LlmTransport';
 
+/** Số lần tối đa nối tiếp một lượt bị pause_turn (web search chạy lâu) — chặn vòng lặp vô hạn. */
+const MAX_PAUSE_CONTINUATIONS = 5;
+
 /**
  * Đường xác thực gốc: gọi Anthropic Messages API bằng CLAUDE_API_KEY, stream adaptive
  * thinking. Toàn bộ logic undici/SDK/stream trước đây nằm trong ClaudeAnalystService
@@ -40,35 +43,57 @@ export class AnthropicApiTransport implements LlmTransport {
     // max_tokens phải đủ lớn cho cả thinking + text response.
     // thinking: adaptive không có budget_tokens → model tự phân bổ từ max_tokens.
     // output_config.effort: vì code đã gánh phần tính toán, hạ effort để cắt latency.
-    const stream = this.client.messages.stream({
-      model:      params.model,
-      max_tokens: params.maxTokens,
-      thinking:   { type: 'adaptive' },
-      output_config: { effort: params.effort },
-      system:     params.system,
-      messages:   [{ role: 'user', content: params.userPrompt }],
-    });
+    // webSearch: server tool web_search/web_fetch — chạy phía Anthropic, không cần vòng
+    // tool_use phía mình; chỉ phải nối tiếp khi stop_reason = pause_turn.
+    const tools: Anthropic.ToolUnion[] | undefined = params.webSearch
+      ? [
+          { type: 'web_search_20260209', name: 'web_search', max_uses: params.webSearch.maxUses },
+          { type: 'web_fetch_20260209',  name: 'web_fetch',  max_uses: params.webSearch.maxUses },
+        ]
+      : undefined;
+    const messages: Anthropic.MessageParam[] = [{ role: 'user', content: params.userPrompt }];
 
-    const message = await stream.finalMessage();
+    const content: Anthropic.ContentBlock[] = [];
+    const usage: TokenUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 };
+    let rateLimit: ApiRateLimit | null = null;
+    let stopReason: string | null = null;
+    let continuations = 0;
 
-    const blockTypes = message.content.map((b) => b.type);
-    const text = message.content
+    for (;;) {
+      const stream = this.client.messages.stream({
+        model:      params.model,
+        max_tokens: params.maxTokens,
+        thinking:   { type: 'adaptive' },
+        output_config: { effort: params.effort },
+        system:     params.system,
+        messages,
+        ...(tools ? { tools } : {}),
+      });
+      const message = await stream.finalMessage();
+
+      content.push(...message.content);
+      usage.inputTokens         += message.usage.input_tokens ?? 0;
+      usage.outputTokens        += message.usage.output_tokens ?? 0;
+      usage.cacheReadTokens     += message.usage.cache_read_input_tokens ?? 0;
+      usage.cacheCreationTokens += message.usage.cache_creation_input_tokens ?? 0;
+      // Hạn mức còn lại nằm ở header HTTP, KHÔNG có trong body message → phải lấy từ
+      // Response gốc. `stream.response` là response của lần kết nối cuối (sau retry).
+      rateLimit = parseRateLimit(stream.response ?? null) ?? rateLimit;
+      stopReason = message.stop_reason;
+
+      // pause_turn: server tool chạy lâu, API trả nửa lượt — gửi lại kèm nội dung assistant để chạy tiếp.
+      if (message.stop_reason !== 'pause_turn' || continuations >= MAX_PAUSE_CONTINUATIONS) break;
+      continuations++;
+      messages.splice(1, messages.length - 1, { role: 'assistant', content: [...content] });
+    }
+
+    const blockTypes = content.map((b) => b.type);
+    const text = content
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('');
 
-    // Hạn mức còn lại nằm ở header HTTP, KHÔNG có trong body message → phải lấy từ
-    // Response gốc. `stream.response` là response của lần kết nối cuối (sau retry).
-    const rateLimit = parseRateLimit(stream.response ?? null);
-
-    const usage: TokenUsage = {
-      inputTokens:         message.usage.input_tokens ?? 0,
-      outputTokens:        message.usage.output_tokens ?? 0,
-      cacheReadTokens:     message.usage.cache_read_input_tokens ?? 0,
-      cacheCreationTokens: message.usage.cache_creation_input_tokens ?? 0,
-    };
-
-    return { text, meta: { blockTypes, usage: message.usage, rateLimit }, usage, rateLimit };
+    return { text, meta: { blockTypes, usage, stopReason, continuations, rateLimit }, usage, rateLimit };
   }
 }
 

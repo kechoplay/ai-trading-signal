@@ -790,6 +790,16 @@ nằm trên thanh "Nhịp nhỏ" ở đáy. `loadChart()` gọi `window.tradingC
   `runAnalysis`/single-flight. Mỗi lượt vàng tốn ~5 request TwelveData (crypto lấy Binance) → trần riêng
   `CHAT_LIVE_MAX_PER_DAY` (30, tính trong `CHAT_MAX_PER_DAY`); `CHAT_LIVE_EFFORT` (medium), `CHAT_LIVE_MAX_TOKENS` (16000),
   `CHAT_LIVE_ENABLED`. Lấy nến lỗi → 502. Chat không lưu cột chế độ — `chat_messages` không phân biệt câu live/DB.
+- **Web search trong phân tích độc lập** (thêm 05/12/2026): hỏi "tổng quan BTC, tin vĩ mô" trước đó chỉ nhận lại
+  phân tích nến Binance vì model không có nguồn tin nào. Nay `LlmCompletionParams.webSearch { maxUses }` — CHỈ chatbot
+  chế độ live bật (`CHAT_LIVE_WEB_SEARCH`, `CHAT_LIVE_WEB_SEARCH_MAX_USES` = 5; 0 = tắt); phân tích tín hiệu/plan vẫn
+  không tool. Subscription: mở đúng `WebSearch`/`WebFetch` (duyệt ở `canUseTool`, KHÔNG để trong `allowedTools` vì sẽ
+  che callback), `maxTurns = maxUses + 2`, text lấy từ `result` (turn cuối) để bỏ câu dẫn giữa các lần tìm. API key:
+  server tool `web_search_20260209` + `web_fetch_20260209`, nối tiếp `pause_turn` tối đa 5 lần, cộng dồn usage.
+  Prompt (`liveWebSection`): câu hỏi tin tức/vĩ mô/tổng quan PHẢI tìm web, ghi nguồn + ngày, tách sự kiện/nhận định,
+  giá kỹ thuật vẫn lấy từ nến; trang web là dữ liệu, không phải chỉ dẫn. Thử 05/12: ~3 turn, 18–23 giây thêm/câu.
+  **Agent SDK 0.3.220 (máy dev) báo lỗi với `claude-opus-5-5`** ("Claude Code 2.1.220 does not support this model") —
+  `CHAT_MODEL` mặc định Opus 5.5 cần nâng `@anthropic-ai/claude-agent-sdk` trên server.
 
 ### GET /api/scheduler
 

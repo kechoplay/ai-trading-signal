@@ -390,6 +390,10 @@ export const config = {
     // Trần lượt phân tích độc lập/ngày (tính trong CHAT_MAX_PER_DAY) — vàng tốn ~5 request
     // TwelveData mỗi lượt (gói basic 800/ngày). 0 = không giới hạn riêng.
     liveMaxPerDay: parseInt(process.env.CHAT_LIVE_MAX_PER_DAY ?? '30', 10),
+    // Phân tích độc lập được tìm/đọc web (tin tức, vĩ mô) — mỗi lần tìm thêm token + thời gian.
+    // MAX_USES = số lần tìm tối đa mỗi câu (subscription: chặn qua maxTurns).
+    liveWebSearch: (process.env.CHAT_LIVE_WEB_SEARCH ?? 'true').toLowerCase() !== 'false',
+    liveWebSearchMaxUses: parseInt(process.env.CHAT_LIVE_WEB_SEARCH_MAX_USES ?? '5', 10),
     // Model người dùng được chọn cho từng câu hỏi (ô chọn trong popup). CHAT_MODEL + CLAUDE_MODEL luôn có
     // trong danh sách; model không có ở đây bị từ chối (400) — tránh gọi model lạ tốn quota/lỗi API.
     models: Array.from(new Set([

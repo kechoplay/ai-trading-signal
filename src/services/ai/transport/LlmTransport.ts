@@ -14,6 +14,11 @@ export interface LlmCompletionParams {
   userPrompt: string;
   maxTokens: number;
   effort: Effort;
+  /**
+   * Cho model tìm/đọc web (tin tức, vĩ mô). Bỏ trống = không tool nào (mặc định — phân tích
+   * tín hiệu luôn chạy không tool). Chỉ chatbot chế độ phân tích độc lập bật.
+   */
+  webSearch?: { maxUses: number };
 }
 
 /** Token tiêu thụ của MỘT lượt gọi LLM (đã chuẩn hoá giữa API key và subscription). */

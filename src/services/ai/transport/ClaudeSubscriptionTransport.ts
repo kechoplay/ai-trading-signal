@@ -25,6 +25,8 @@ const BLOCKED_TOOLS = [
   'Bash', 'Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep',
   'WebFetch', 'WebSearch', 'Task', 'TodoWrite', 'NotebookEdit',
 ];
+// Chỉ mở khi params.webSearch (chatbot phân tích độc lập) — chỉ đọc web, không side effect.
+const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
 export class ClaudeSubscriptionTransport implements LlmTransport {
   readonly name = 'claude-subscription';
@@ -61,21 +63,29 @@ export class ClaudeSubscriptionTransport implements LlmTransport {
     // giữ lại số của lần trước.
     let rateLimit: SubscriptionRateLimit | null = null;
 
+    // webSearch: mở đúng WebSearch/WebFetch, mỗi lời gọi tool tốn 1 turn → maxTurns chặn số lần tìm.
+    const web = params.webSearch;
+    const allowed = web ? WEB_TOOLS : [];
     const iterator = query({
       prompt: params.userPrompt,
       options: {
         model:           params.model,
         systemPrompt:    params.system,   // string → THAY THẾ system prompt mặc định của Claude Code
-        maxTurns:        1,               // single-shot, không vòng lặp agent
-        allowedTools:    [],              // không auto-approve tool nào
-        disallowedTools: BLOCKED_TOOLS,
+        maxTurns:        web ? web.maxUses + 2 : 1,   // +turn trả lời cuối + dư 1; không web = single-shot
+        // Không auto-approve gì — web tool được duyệt ở canUseTool (tên trong allowedTools sẽ che callback).
+        allowedTools:    [],
+        disallowedTools: BLOCKED_TOOLS.filter((t) => !allowed.includes(t)),
         // Ghìm độ sâu suy luận cho khớp đường API key → kiểm soát latency. Agent SDK
         // hỗ trợ đúng 2 lever như Messages API: thinking adaptive + effort (low..max).
         // KHÔNG dùng maxThinkingTokens (deprecated; trên Sonnet/Opus 4.6+ chỉ còn on/off).
         thinking:        { type: 'adaptive' },
         effort:          params.effort,
-        // Chốt chặn cuối: từ chối mọi lời gọi tool dù model có thử.
-        canUseTool:      async () => ({ behavior: 'deny', message: 'tools disabled' }),
+        // Chốt chặn cuối: từ chối mọi lời gọi tool ngoài danh sách dù model có thử.
+        canUseTool:      async (toolName: string, input: Record<string, unknown>) => (
+          allowed.includes(toolName)
+            ? { behavior: 'allow', updatedInput: input }
+            : { behavior: 'deny', message: 'tools disabled' }
+        ),
         // Agent SDK spawn subprocess với env THAY THẾ (không merge) → phải kèm ...process.env
         // để giữ PATH và các biến kế thừa.
         env: { ...process.env, CLAUDE_CODE_OAUTH_TOKEN: token },
@@ -103,8 +113,9 @@ export class ClaudeSubscriptionTransport implements LlmTransport {
     }
 
     // Ưu tiên text tích lũy từ assistant (giống pipeline cũ: lọc text block, bỏ thinking).
-    // Fallback về result string nếu assistant rỗng.
-    const text = chunks.join('') || resultText;
+    // Fallback về result string nếu assistant rỗng. Có web tool thì nhiều turn → text tích lũy
+    // lẫn câu dẫn trước mỗi lần tìm ("để tôi tìm…") → lấy `result` (text của turn cuối).
+    const text = (web ? resultText || chunks.join('') : chunks.join('') || resultText);
     return {
       text,
       meta:  { transport: this.name, subtype, durationMs, numTurns, usage, rateLimit },

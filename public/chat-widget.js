@@ -398,7 +398,7 @@
 
     if (history.length === 0) {
       body.appendChild(el('div', 'tc-hello', liveMode
-        ? 'Chế độ phân tích độc lập: mỗi câu hỏi lấy nến D/H4/H1/M15 mới và Claude tự phân tích, không dựa vào tín hiệu hay thống kê cũ của hệ thống. Ý tưởng lệnh ở đây không được lưu thành tín hiệu, không gửi Telegram. Mỗi câu mất 1–3 phút.'
+        ? 'Chế độ phân tích độc lập: mỗi câu hỏi lấy nến D/H4/H1/M15 mới và Claude tự phân tích, không dựa vào tín hiệu hay thống kê cũ của hệ thống. Hỏi về tin tức / vĩ mô / tổng quan thì Claude tự tìm trên web và ghi nguồn. Ý tưởng lệnh ở đây không được lưu thành tín hiệu, không gửi Telegram. Mỗi câu mất 1–3 phút.'
         : 'Trợ lý đọc tín hiệu, kế hoạch ngày, lệnh đang chạy và thống kê của hệ thống để trả lời. Muốn Claude tự phân tích nến mới thì bật 📈 Phân tích độc lập bên dưới. Lịch sử chat được lưu trên server (🕘 để xem lại).'));
       const sugs = el('div', 'tc-sugs');
       for (const q of (liveMode ? LIVE_SUGGESTIONS : SUGGESTIONS)) {
